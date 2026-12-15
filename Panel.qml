@@ -5,7 +5,8 @@ import qs.Commons
 import qs.Ui
 
 // Discord in the bar. Left click: panel. Right click: toggle mute.
-// Middle click: open / bring Discord here. All through ~/.local/bin/discord-ctl.
+// Middle click: open / bring Discord here. All through the discord-ctl helper
+// from cornerstone-desktop; when it is missing the panel says so.
 Panel {
   id: root
   moduleName: "discord"
@@ -24,16 +25,19 @@ Panel {
   property int openCount: 0
   property bool micMuted: false
   property bool deafened: false
+  property bool helperMissing: false
+  readonly property string probeScript: Qt.resolvedUrl("discord-probe.sh").toString().replace(/^file:\/\//, "")
   readonly property bool isOpen: openCount > 0
   readonly property bool silent: micMuted || deafened
 
   Process {
     id: stateProc
-    command: ["discord-ctl", "state"]
+    command: ["bash", root.probeScript]
     stdout: StdioCollector {
       onStreamFinished: {
         try {
           var d = JSON.parse(String(this.text))
+          root.helperMissing = d.missing === true
           root.openCount = Math.max(0, Math.min(99, parseInt(d.open) || 0))
           root.micMuted = d.muted === true
           root.deafened = d.deafened === true
@@ -204,7 +208,8 @@ Panel {
             }
             Text {
               textFormat: Text.PlainText
-              text: !root.isOpen ? "Not open"
+              text: root.helperMissing ? "Helper not installed"
+                    : !root.isOpen ? "Not open"
                     : root.deafened ? "Open · deafened"
                     : root.micMuted ? "Open · mic muted" : "Open · mic live"
               color: root.isOpen && root.silent ? root.redColor : root.muted
@@ -212,6 +217,17 @@ Panel {
               font.pixelSize: Style.font.caption
             }
           }
+        }
+
+        Text {
+          visible: root.helperMissing
+          width: parent.width
+          wrapMode: Text.WordWrap
+          textFormat: Text.PlainText
+          text: "discord-ctl was not found. This widget needs it from cornerstone-desktop. See the README for setup."
+          color: root.redColor
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
         }
 
         // Mute / deafen as two big toggles side by side
